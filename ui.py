@@ -195,11 +195,18 @@ class PlayerArea:
         if show_cards and len(player.cards) > 0:
             cards_y = self._get_cards_y(y)
             selected = player.selected_cards if face_up else []
-            self.card_renderer.draw_cards_in_row(
-                screen, player.cards, x, cards_y, 
-                face_up=face_up, selected_cards=selected,
-                scale=self._get_scale()
-            )
+            if self.position in ['left', 'right']:
+                self._draw_cards_vertical(
+                    screen, player.cards, x, cards_y, 
+                    face_up=face_up, selected_cards=selected,
+                    scale=self._get_scale()
+                )
+            else:
+                self.card_renderer.draw_cards_in_row(
+                    screen, player.cards, x, cards_y, 
+                    face_up=face_up, selected_cards=selected,
+                    scale=self._get_scale()
+                )
             
         if player.bet > 0:
             self._draw_bet(screen, player, x, y)
@@ -279,6 +286,27 @@ class PlayerArea:
             
         screen.blit(bet_text, (bet_x, bet_y))
         
+    def _draw_cards_vertical(self, screen, cards, center_x, center_y, face_up=True, selected_cards=None, scale=1.0):
+        """纵向绘制卡牌（用于左右玩家）"""
+        if selected_cards is None:
+            selected_cards = []
+            
+        card_height = int(CARD_HEIGHT * scale)
+        card_width = int(CARD_WIDTH * scale)
+        spacing = 8
+        
+        total_height = len(cards) * (card_height + spacing) - spacing
+        start_y = center_y - total_height // 2 + card_height // 2
+        
+        for i, card in enumerate(cards):
+            card_y = start_y + i * (card_height + spacing)
+            is_selected = card in selected_cards
+            
+            offset_x = 15 if is_selected else 0
+            draw_x = center_x + offset_x if self.position == 'left' else center_x - offset_x
+            
+            self.card_renderer.draw_card(screen, card, draw_x, card_y, face_up, is_selected, scale)
+            
     def _draw_hand_type(self, screen, player, x, y):
         """绘制牌型"""
         if player.hand_info:
@@ -309,10 +337,28 @@ class PlayerArea:
         cards_y = self._get_cards_y(y)
         scale = self._get_scale()
         
-        for i, card in enumerate(player.cards):
-            card_rect = self.card_renderer.get_card_rect(i, len(player.cards), x, cards_y, scale)
-            if card_rect.collidepoint(pos):
-                return card
+        if self.position in ['left', 'right']:
+            card_height = int(CARD_HEIGHT * scale)
+            card_width = int(CARD_WIDTH * scale)
+            spacing = 8
+            
+            total_height = len(player.cards) * (card_height + spacing) - spacing
+            start_y = cards_y - total_height // 2
+            
+            for i, card in enumerate(player.cards):
+                card_rect = pygame.Rect(
+                    x - card_width // 2,
+                    start_y + i * (card_height + spacing),
+                    card_width,
+                    card_height
+                )
+                if card_rect.collidepoint(pos):
+                    return card
+        else:
+            for i, card in enumerate(player.cards):
+                card_rect = self.card_renderer.get_card_rect(i, len(player.cards), x, cards_y, scale)
+                if card_rect.collidepoint(pos):
+                    return card
         return None
 
 
@@ -409,11 +455,16 @@ class SettlementPanel:
             name = result['player']
             win_lose = result['win_lose']
             is_win = result['is_win']
+            is_tie = result.get('is_tie', False)
             
-            color = COLORS['text_green'] if win_lose > 0 else COLORS['text_red']
-            sign = "+" if win_lose > 0 else ""
+            if is_tie:
+                color = COLORS['text_yellow']
+                text = f"{name}: 平局 ({result['player_hand']})"
+            else:
+                color = COLORS['text_green'] if win_lose > 0 else COLORS['text_red']
+                sign = "+" if win_lose > 0 else ""
+                text = f"{name}: {sign}{win_lose} ({result['player_hand']})"
             
-            text = f"{name}: {sign}{win_lose} ({result['player_hand']})"
             text_surface = self.fonts['normal'].render(text, True, color)
             screen.blit(text_surface, (panel_x + 30, panel_y + y_offset))
             y_offset += 35

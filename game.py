@@ -156,15 +156,42 @@ class GameController:
             return {}
             
         banker_cards = self.banker.cards
+        banker_total_games = self.banker.total_games
+        banker_wins = self.banker.total_wins
+        banker_streak = self.banker.win_streak
         
         for pos, player in self.players.items():
             if not player.is_banker:
+                player_total_games = player.total_games
+                player_wins = player.total_wins
+                player_streak = player.win_streak
+                
                 win_lose, player_type, banker_type, is_win = Settlement.settle_player_vs_banker(
                     player.cards, banker_cards, player.bet
                 )
                 
-                player.update_coins(win_lose)
-                self.banker.update_coins(-win_lose)
+                is_tie = (win_lose == 0)
+                
+                if not is_tie:
+                    player.coins += win_lose
+                    self.banker.coins -= win_lose
+                    
+                    if win_lose > 0:
+                        player.total_wins += 1
+                        player.win_streak += 1
+                    else:
+                        player.win_streak = 0
+                    player.total_games += 1
+                    
+                    if -win_lose > 0:
+                        self.banker.total_wins += 1
+                        self.banker.win_streak += 1
+                    else:
+                        self.banker.win_streak = 0
+                else:
+                    player.total_games = player_total_games
+                    player.total_wins = player_wins
+                    player.win_streak = player_streak
                 
                 self.settlement_results[pos] = {
                     'player': player.name,
@@ -172,8 +199,16 @@ class GameController:
                     'player_hand': player.hand_info['name'] if player.hand_info else '无牛',
                     'banker_hand': self.banker.hand_info['name'] if self.banker.hand_info else '无牛',
                     'is_win': is_win,
+                    'is_tie': is_tie,
                     'bet': player.bet,
                 }
+        
+        if not all(r.get('is_tie', False) for r in self.settlement_results.values()):
+            self.banker.total_games = banker_total_games + 1
+        else:
+            self.banker.total_games = banker_total_games
+            self.banker.total_wins = banker_wins
+            self.banker.win_streak = banker_streak
                 
         return self.settlement_results
         

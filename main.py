@@ -42,6 +42,7 @@ class DouNiuNiuGame:
         self.ai_action_queue = []
         self.running = True
         self.difficulty = 'normal'
+        self.game_over = False
         
         self.FAPAI_TIMER_EVENT = pygame.USEREVENT + 1
         self.LIANGPAI_TIMER_EVENT = pygame.USEREVENT + 2
@@ -115,9 +116,19 @@ class DouNiuNiuGame:
         elif phase == 'couniu':
             self.handle_couniu_click(pos)
             
-        elif phase == 'jiesuan' or phase == 'end':
+        elif phase == 'jiesuan':
             if self.ui_renderer.settlement_panel.visible:
                 self.ui_renderer.settlement_panel.hide()
+                
+        elif phase == 'end':
+            if self.game_over or self.ui_renderer.buttons['jixu'].rect.collidepoint(pos):
+                self.storage.reset_save()
+                self.game_controller = GameController()
+                self.human_player = self.game_controller.get_player_by_position('bottom')
+                self.ui_renderer = UIRenderer(self.screen, self.fonts)
+                self.animation_manager = AnimationManager()
+                self.storage = GameStorage()
+                self.game_over = False
                 self.start_new_game()
                 
     def handle_qiangzhuang_click(self, pos):
@@ -253,6 +264,20 @@ class DouNiuNiuGame:
         self.game_controller.end_round()
         self.save_game_data()
         
+        self.check_bankruptcy()
+        
+    def check_bankruptcy(self):
+        """检查是否有玩家破产"""
+        bankrupt_players = []
+        for player in self.game_controller.players.values():
+            if player.is_bankrupt():
+                bankrupt_players.append(player)
+                
+        if bankrupt_players:
+            self.game_over = True
+        else:
+            self.game_over = False
+        
     def update(self):
         """更新游戏状态"""
         dt = self.clock.get_time() / 1000.0
@@ -281,8 +306,8 @@ class DouNiuNiuGame:
     def draw_players(self):
         """绘制所有玩家"""
         phase = self.game_controller.phase
-        show_cards = phase in ['couniu', 'liangpai', 'jiesuan']
-        face_up = phase in ['liangpai', 'jiesuan']
+        show_cards = phase in ['couniu', 'liangpai', 'jiesuan', 'end']
+        face_up = phase in ['liangpai', 'jiesuan', 'end']
         
         for pos, player in self.game_controller.players.items():
             player_face_up = face_up
@@ -346,6 +371,15 @@ class DouNiuNiuGame:
         elif phase == 'liangpai':
             show_text = self.fonts['large'].render("亮牌!", True, COLORS['text_red'])
             self.screen.blit(show_text, (SCREEN_WIDTH // 2 - show_text.get_width() // 2, SCREEN_HEIGHT // 2 + 80))
+            
+        elif phase == 'end':
+            if self.game_over:
+                over_text = self.fonts['large'].render("游戏结束 - 有玩家破产!", True, COLORS['text_red'])
+                self.screen.blit(over_text, (SCREEN_WIDTH // 2 - over_text.get_width() // 2, SCREEN_HEIGHT // 2 + 60))
+                restart_text = self.fonts['medium'].render("点击继续重新开始", True, COLORS['text_white'])
+                self.screen.blit(restart_text, (SCREEN_WIDTH // 2 - restart_text.get_width() // 2, SCREEN_HEIGHT // 2 + 100))
+            else:
+                self.ui_renderer.buttons['jixu'].draw(self.screen)
             
     def run(self):
         """游戏主循环"""
