@@ -1,0 +1,8 @@
+{
+  "coins": 10000,
+  "total_games": 0,
+  "total_wins": 0,
+  "max_win_streak": 0,
+  "current_streak": 0,
+  "difficulty": "normal"
+}
