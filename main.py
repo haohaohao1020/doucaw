@@ -43,6 +43,9 @@ class DouNiuNiuGame:
         self.running = True
         self.difficulty = 'normal'
         
+        self.FAPAI_TIMER_EVENT = pygame.USEREVENT + 1
+        self.LIANGPAI_TIMER_EVENT = pygame.USEREVENT + 2
+        
         self.start_new_game()
         
     def load_game_data(self):
@@ -62,8 +65,15 @@ class DouNiuNiuGame:
         self.animation_manager.clear()
         self.ai_action_queue = []
         
+        pygame.time.set_timer(self.FAPAI_TIMER_EVENT, 0)
+        pygame.time.set_timer(self.LIANGPAI_TIMER_EVENT, 0)
+        
         self.game_controller.start_qiangzhuang()
         self.phase_timers['qiangzhuang'] = time.time()
+        
+        current_player = self.game_controller.get_current_qiangzhuang_player()
+        if current_player and isinstance(current_player, AIPlayer):
+            self.schedule_ai_qiangzhuang(current_player)
         
     def handle_events(self):
         """处理事件"""
@@ -83,6 +93,14 @@ class DouNiuNiuGame:
                 if event.key == pygame.K_ESCAPE:
                     self.save_game_data()
                     self.running = False
+                    
+            elif event.type == self.FAPAI_TIMER_EVENT:
+                pygame.time.set_timer(self.FAPAI_TIMER_EVENT, 0)
+                self.start_couniu_phase()
+                
+            elif event.type == self.LIANGPAI_TIMER_EVENT:
+                pygame.time.set_timer(self.LIANGPAI_TIMER_EVENT, 0)
+                self.start_jiesuan_phase()
                     
     def handle_mouse_click(self, pos):
         """处理鼠标点击"""
@@ -107,25 +125,32 @@ class DouNiuNiuGame:
         current_player = self.game_controller.get_current_qiangzhuang_player()
         if current_player and not current_player.is_ai:
             if self.ui_renderer.buttons['qiang'].rect.collidepoint(pos):
-                banker = self.game_controller.player_qiangzhuang(current_player, True)
-                if banker:
-                    self.start_xiazhu_phase()
-                else:
-                    self.schedule_ai_actions()
+                self.process_qiangzhuang_decision(current_player, True)
                     
             elif self.ui_renderer.buttons['buqiang'].rect.collidepoint(pos):
-                banker = self.game_controller.player_qiangzhuang(current_player, False)
-                if banker:
-                    self.start_xiazhu_phase()
-                else:
-                    self.schedule_ai_actions()
+                self.process_qiangzhuang_decision(current_player, False)
+    
+    def process_qiangzhuang_decision(self, player, want_zhuang):
+        """处理抢庄决策"""
+        banker = self.game_controller.player_qiangzhuang(player, want_zhuang)
+        
+        if banker:
+            self.start_xiazhu_phase()
+        else:
+            next_player = self.game_controller.get_current_qiangzhuang_player()
+            if next_player and isinstance(next_player, AIPlayer):
+                self.schedule_ai_qiangzhuang(next_player)
+    
+    def schedule_ai_qiangzhuang(self, player):
+        """调度AI抢庄"""
+        delay = player.get_action_delay()
+        self.ai_action_queue.append((time.time() + delay, 'qiangzhuang', player))
                     
     def handle_xiazhu_click(self, pos):
         """处理下注阶段点击"""
         if not self.human_player.is_banker and self.human_player.bet == 0:
-            self.ui_renderer.betting_panel.handle_event(
-                type('Event', (), {'type': pygame.MOUSEBUTTONDOWN, 'pos': pos, 'button': 1})
-            )
+            fake_event = type('Event', (), {'type': pygame.MOUSEBUTTONDOWN, 'pos': pos, 'button': 1})
+            self.ui_renderer.betting_panel.handle_event(fake_event)
             
             if self.ui_renderer.buttons['xiapai'].rect.collidepoint(pos):
                 bet = self.ui_renderer.betting_panel.bet_amount
@@ -153,13 +178,7 @@ class DouNiuNiuGame:
         """安排AI动作"""
         phase = self.game_controller.phase
         
-        if phase == 'qiangzhuang':
-            current_player = self.game_controller.get_current_qiangzhuang_player()
-            if current_player and isinstance(current_player, AIPlayer):
-                delay = current_player.get_action_delay()
-                self.ai_action_queue.append((time.time() + delay, 'qiangzhuang', current_player))
-                
-        elif phase == 'xiazhu':
+        if phase == 'xiazhu':
             for player in self.game_controller.players.values():
                 if isinstance(player, AIPlayer) and not player.is_banker and player.bet == 0:
                     delay = player.get_action_delay()
@@ -176,11 +195,7 @@ class DouNiuNiuGame:
                 
                 if action_type == 'qiangzhuang':
                     want_zhuang = player.decide_qiangzhuang()
-                    banker = self.game_controller.player_qiangzhuang(player, want_zhuang)
-                    if banker:
-                        self.start_xiazhu_phase()
-                    else:
-                        self.schedule_ai_actions()
+                    self.process_qiangzhuang_decision(player, want_zhuang)
                         
                 elif action_type == 'xiazhu':
                     player.decide_bet()
@@ -193,25 +208,35 @@ class DouNiuNiuGame:
     def start_xiazhu_phase(self):
         """开始下注阶段"""
         self.game_controller.start_xiazhu()
-        self.schedule_ai_actions()
+        
+        if self.human_player.is_banker:
+            self.schedule_ai_actions()
+            if self.game_controller.all_bet_done():
+                self.start_fapai_phase()
+        else:
+            self.schedule_ai_actions()
         
     def start_fapai_phase(self):
         """开始发牌阶段"""
+        self.ai_action_queue = []
         self.game_controller.start_fapai()
         self.phase_timers['fapai'] = time.time()
         
-        pygame.time.set_timer(pygame.USEREVENT + 1, 1500)
+        pygame.time.set_timer(self.FAPAI_TIMER_EVENT, 1500)
         
     def start_couniu_phase(self):
         """开始凑牛阶段"""
         self.game_controller.start_couniu()
         self.phase_timers['couniu'] = time.time()
         
+        if self.game_controller.all_couniu_done():
+            self.start_liangpai_phase()
+        
     def start_liangpai_phase(self):
         """开始亮牌阶段"""
         self.game_controller.start_liangpai()
         self.phase_timers['liangpai'] = time.time()
-        pygame.time.set_timer(pygame.USEREVENT + 2, 1500)
+        pygame.time.set_timer(self.LIANGPAI_TIMER_EVENT, 1500)
         
     def start_jiesuan_phase(self):
         """开始结算阶段"""
@@ -225,14 +250,6 @@ class DouNiuNiuGame:
         dt = self.clock.get_time() / 1000.0
         self.animation_manager.update(dt)
         self.process_ai_actions()
-        
-        for event in pygame.event.get(pygame.USEREVENT + 1):
-            self.start_couniu_phase()
-            pygame.time.set_timer(pygame.USEREVENT + 1, 0)
-            
-        for event in pygame.event.get(pygame.USEREVENT + 2):
-            self.start_jiesuan_phase()
-            pygame.time.set_timer(pygame.USEREVENT + 2, 0)
             
     def render(self):
         """渲染游戏画面"""
@@ -284,6 +301,9 @@ class DouNiuNiuGame:
                 
                 hint_text = self.fonts['medium'].render("请选择是否抢庄", True, COLORS['text_yellow'])
                 self.screen.blit(hint_text, (SCREEN_WIDTH // 2 - hint_text.get_width() // 2, SCREEN_HEIGHT - 140))
+            else:
+                wait_text = self.fonts['medium'].render("等待其他玩家选择...", True, COLORS['text_white'])
+                self.screen.blit(wait_text, (SCREEN_WIDTH // 2 - wait_text.get_width() // 2, SCREEN_HEIGHT - 80))
                 
         elif phase == 'xiazhu':
             if not self.human_player.is_banker:
@@ -293,16 +313,23 @@ class DouNiuNiuGame:
                 else:
                     wait_text = self.fonts['medium'].render("等待其他玩家...", True, COLORS['text_white'])
                     self.screen.blit(wait_text, (SCREEN_WIDTH // 2 - wait_text.get_width() // 2, SCREEN_HEIGHT - 80))
+            else:
+                wait_text = self.fonts['medium'].render("你是庄家，等待闲家下注...", True, COLORS['text_white'])
+                self.screen.blit(wait_text, (SCREEN_WIDTH // 2 - wait_text.get_width() // 2, SCREEN_HEIGHT - 80))
                     
         elif phase == 'couniu':
             if not self.human_player.is_ready:
                 self.ui_renderer.buttons['liangpai'].draw(self.screen)
                 self.ui_renderer.buttons['qingkong'].draw(self.screen)
                 
-                hint = "已选择3张牌，可以亮牌" if len(self.human_player.selected_cards) == 3 else f"请选择3张牌凑牛 ({len(self.human_player.selected_cards)}/3)"
-                hint_color = COLORS['text_green'] if self.human_player.check_selected_niu() else COLORS['text_yellow']
+                selected_count = len(self.human_player.selected_cards)
+                hint = "已选择3张牌，可以亮牌" if selected_count == 3 else f"请选择3张牌凑牛 ({selected_count}/3)"
+                hint_color = COLORS['text_green'] if self.human_player.check_selected_niu() and selected_count == 3 else COLORS['text_yellow']
                 hint_text = self.fonts['medium'].render(hint, True, hint_color)
                 self.screen.blit(hint_text, (SCREEN_WIDTH // 2 - hint_text.get_width() // 2, SCREEN_HEIGHT - 140))
+            else:
+                wait_text = self.fonts['medium'].render("等待其他玩家...", True, COLORS['text_white'])
+                self.screen.blit(wait_text, (SCREEN_WIDTH // 2 - wait_text.get_width() // 2, SCREEN_HEIGHT - 80))
                 
         elif phase == 'fapai':
             deal_text = self.fonts['large'].render("发牌中...", True, COLORS['text_yellow'])

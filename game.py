@@ -95,10 +95,6 @@ class GameController:
     def start_xiazhu(self):
         """开始下注阶段"""
         self.phase = 'xiazhu'
-        for pos, player in self.players.items():
-            if isinstance(player, AIPlayer) and not player.is_banker:
-                bet = player.decide_bet()
-                player.place_bet(bet)
                 
     def player_bet(self, player, amount):
         """玩家下注"""
