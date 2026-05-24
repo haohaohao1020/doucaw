@@ -115,7 +115,7 @@ class DouNiuNiuGame:
         elif phase == 'couniu':
             self.handle_couniu_click(pos)
             
-        elif phase == 'jiesuan':
+        elif phase == 'jiesuan' or phase == 'end':
             if self.ui_renderer.settlement_panel.visible:
                 self.ui_renderer.settlement_panel.hide()
                 self.start_new_game()
@@ -187,23 +187,31 @@ class DouNiuNiuGame:
     def process_ai_actions(self):
         """处理AI动作队列"""
         current_time = time.time()
-        completed_actions = []
+        actions_to_process = []
         
         for i, (execute_time, action_type, player) in enumerate(self.ai_action_queue):
             if current_time >= execute_time:
-                completed_actions.append(i)
-                
-                if action_type == 'qiangzhuang':
-                    want_zhuang = player.decide_qiangzhuang()
-                    self.process_qiangzhuang_decision(player, want_zhuang)
-                        
-                elif action_type == 'xiazhu':
-                    player.decide_bet()
-                    if self.game_controller.all_bet_done():
-                        self.start_fapai_phase()
-                        
-        for i in reversed(completed_actions):
-            self.ai_action_queue.pop(i)
+                actions_to_process.append((i, action_type, player))
+        
+        if not actions_to_process:
+            return
+        
+        indices_to_remove = [i for i, _, _ in actions_to_process]
+        
+        for i, action_type, player in actions_to_process:
+            if action_type == 'qiangzhuang':
+                want_zhuang = player.decide_qiangzhuang()
+                self.process_qiangzhuang_decision(player, want_zhuang)
+                    
+            elif action_type == 'xiazhu':
+                player.decide_bet()
+                if self.game_controller.all_bet_done():
+                    self.start_fapai_phase()
+                    return
+        
+        for i in reversed(sorted(indices_to_remove)):
+            if i < len(self.ai_action_queue):
+                self.ai_action_queue.pop(i)
             
     def start_xiazhu_phase(self):
         """开始下注阶段"""

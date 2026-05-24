@@ -324,12 +324,13 @@ class BettingPanel:
         self.y = y
         self.fonts = fonts
         self.bet_amount = MIN_BET
+        self.selected_amount = MIN_BET
         self.buttons = []
         self._create_buttons()
         
     def _create_buttons(self):
         """创建下注按钮"""
-        button_y = self.y + 50
+        button_y = self.y - 20
         button_width = 60
         button_height = 40
         spacing = 70
@@ -340,11 +341,13 @@ class BettingPanel:
             btn = Button(btn_x, button_y, button_width, button_height, 
                         str(amount), self.fonts['small'],
                         action=lambda a=amount: self.set_bet(a))
+            btn.amount = amount
             self.buttons.append(btn)
             
     def set_bet(self, amount):
         """设置下注金额"""
         self.bet_amount = min(MAX_BET, max(MIN_BET, amount))
+        self.selected_amount = amount
         
     def handle_event(self, event):
         """处理事件"""
@@ -356,13 +359,15 @@ class BettingPanel:
     def draw(self, screen):
         """绘制下注面板"""
         title = self.fonts['medium'].render("选择下注金额:", True, COLORS['text_white'])
-        screen.blit(title, (self.x - title.get_width() // 2, self.y))
+        screen.blit(title, (self.x - title.get_width() // 2, self.y - 70))
         
         for btn in self.buttons:
+            if btn.amount == self.selected_amount:
+                pygame.draw.rect(screen, COLORS['highlight'], btn.rect.inflate(6, 6), 3, border_radius=10)
             btn.draw(screen)
             
         current_text = self.fonts['normal'].render(f"当前: {self.bet_amount}", True, COLORS['gold'])
-        screen.blit(current_text, (self.x - current_text.get_width() // 2, self.y + 80))
+        screen.blit(current_text, (self.x - current_text.get_width() // 2, self.y + 30))
 
 
 class SettlementPanel:
@@ -429,7 +434,7 @@ class UIRenderer:
             pos: PlayerArea(pos, fonts) for pos in PLAYER_POSITIONS
         }
         
-        self.betting_panel = BettingPanel(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 50, fonts)
+        self.betting_panel = BettingPanel(SCREEN_WIDTH // 2, SCREEN_HEIGHT - 130, fonts)
         self.settlement_panel = SettlementPanel(fonts)
         
         self.buttons = {}
